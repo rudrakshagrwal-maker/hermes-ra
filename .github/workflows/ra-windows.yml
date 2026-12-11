@@ -1,4 +1,4 @@
-﻿name: RA Windows desktop
+name: RA Windows desktop
 on:
   push:
     branches: [ra]
@@ -66,7 +66,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: hermes-ra-win-x64
       - name: Publish the current private build
