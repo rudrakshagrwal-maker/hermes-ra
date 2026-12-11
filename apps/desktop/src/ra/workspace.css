@@ -10,6 +10,11 @@
   --ui-chat-surface-background: var(--ra-surface);
   --ui-editor-surface-background: var(--ra-surface);
   --portal-surface-stage: var(--ra-surface);
+  --portal-surface-stage-veil: var(--ra-surface);
+  --portal-surface-stage-veil-conversation: var(--ra-surface);
+  --artwork-stage-noise: none;
+  --artwork-panel-noise: none;
+  --artwork-paint: none;
   --portal-page-background: var(--ra-surface);
   --portal-composer-fill: #151515;
   --ui-text-primary: #eee;
@@ -399,10 +404,17 @@
   color: var(--ra-quiet);
   font-size: 12px;
 }
+.ra-content {
+  width: min(100%, 720px);
+  margin: 26px auto 0;
+}
+.ra-content > h2,
+.ra-home > section > h2 {
+  font-size: 20px;
+}
 .ra-home {
   display: grid;
-  grid-template-columns: minmax(120px, 0.52fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: 16px;
 }
 .ra-home > section {
   display: grid;
@@ -448,9 +460,6 @@
   .ra-rail {
     width: 150px;
   }
-  .ra-home {
-    grid-template-columns: 1fr;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ra-painting img + img {
@@ -461,4 +470,103 @@
   display: grid;
   gap: 6px;
   justify-items: start;
+}
+.ra-pinned {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ra-edge);
+}
+.ra-roster,
+.ra-appearance-grid,
+.ra-connection-list {
+  display: grid;
+  gap: 8px;
+}
+.ra-agent-row {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--ra-edge);
+}
+.ra-agent-row-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+.ra-connection-list .ra-line {
+  border-bottom: 1px solid var(--ra-edge);
+}
+.ra-appearance-grid {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+.ra-appearance-grid > button {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  text-align: start;
+}
+.ra-appearance-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 76px;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--ra-edge);
+  border-radius: 7px;
+  background: black;
+}
+.ra-appearance-painted {
+  background: #47382d;
+}
+.ra-appearance-preview i {
+  border: 1px solid var(--ra-edge);
+  border-radius: 5px;
+  background: rgb(17 17 17 / 76%);
+}
+.ra-calendar {
+  grid-template-columns: 45px repeat(7, minmax(106px, 1fr));
+}
+.ra-calendar section,
+.ra-calendar-time {
+  display: grid;
+  grid-template-rows: 22px repeat(12, minmax(42px, auto));
+  gap: 0;
+}
+.ra-calendar section > h3 {
+  text-align: center;
+}
+.ra-calendar section > h3[data-today='true'] {
+  border-radius: 6px;
+  background: var(--ra-hover);
+}
+.ra-calendar-time {
+  color: var(--ra-quiet);
+  padding-top: 8px;
+  font-size: 11px;
+}
+.ra-calendar-slot {
+  min-width: 0;
+  border-top: 1px solid rgb(255 255 255 / 4%);
+}
+.ra-calendar-slot > button {
+  width: 100%;
+  border-inline-start: 2px solid #65bfe6;
+}
+.ra-painting-picker > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.ra-painting-picker > div > button {
+  display: grid;
+  gap: 3px;
+}
+.ra-painting-picker img {
+  width: 100%;
+  aspect-ratio: 2;
+  object-fit: cover;
+  border-radius: 4px;
 }

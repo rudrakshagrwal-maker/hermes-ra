@@ -166,7 +166,18 @@ export function Home({ moving, openBot }: { moving: RosterRow[]; openBot: (bot: 
   const questions = Object.values(useStore($clarifyRequests))
   return (
     <Page title="Home">
-      <div className="ra-home">
+      <div className="ra-content ra-home">
+        <section>
+          <h2>Needs you</h2>
+          <p className="ra-muted">{approvals.length + questions.length} decisions waiting for you</p>
+          {approvals.map((item, index) => (
+            <ApprovalCard key={item.requestId ?? index} item={item} />
+          ))}
+          {questions.map(item => (
+            <ClarifyCard key={item.requestId} item={item} />
+          ))}
+          {!approvals.length && !questions.length && <p className="ra-muted">No decisions waiting.</p>}
+        </section>
         <section>
           <h2>Moving</h2>
           {moving.length ? (
@@ -181,18 +192,6 @@ export function Home({ moving, openBot }: { moving: RosterRow[]; openBot: (bot: 
             <p className="ra-muted">No running agent chats.</p>
           )}
         </section>
-        <section>
-          <h2>
-            Needs you <small>{approvals.length + questions.length}</small>
-          </h2>
-          {approvals.map((item, index) => (
-            <ApprovalCard key={item.requestId ?? index} item={item} />
-          ))}
-          {questions.map(item => (
-            <ClarifyCard key={item.requestId} item={item} />
-          ))}
-          {!approvals.length && !questions.length && <p className="ra-muted">No decisions waiting.</p>}
-        </section>
       </div>
     </Page>
   )
@@ -205,39 +204,42 @@ export function Connections({ sources }: { sources: GatewaySource[] }) {
   const connectors = links.data?.connectors ?? []
   return (
     <Page title="Connections" action={<button onClick={() => navigate(CONNECTIONS_ROUTE)}>Manage connections</button>}>
-      <h2>Computers</h2>
-      <div className="ra-card">
-        {sources.map(source => (
-          <div className="ra-line" key={source.connectionId}>
-            <i className="ra-dot" data-connected={source.reachable === true} />
-            <strong>{source.label || (source.kind === 'local' ? 'This device' : 'Hermes connection')}</strong>
-            <span className="ra-muted">
-              {source.reachable === true ? 'Connected' : source.reachable === false ? 'Offline' : 'Status unavailable'}
-            </span>
-          </div>
-        ))}
-        {!sources.length && <p className="ra-muted">Waiting for the Hermes connection registry.</p>}
-      </div>
-      <h2>Linked services</h2>
-      <div className="ra-card">
-        {connectors.map(connection => (
-          <div className="ra-line" key={connection.connector}>
-            <i className="ra-dot" data-connected={connection.connected} />
-            <strong>{connection.connector}</strong>
-            <span className="ra-muted">
-              {connection.connected ? 'Connected' : (connection.connection_status ?? 'Disconnected')}
-            </span>
-          </div>
-        ))}
-        {!connectors.length && (
-          <p className="ra-muted">
-            {links.isError
-              ? 'Connector status unavailable.'
-              : links.isPending
-                ? 'Loading connectors...'
-                : 'No linked connectors.'}
-          </p>
-        )}
+      <div className="ra-content ra-home">
+        <h2>Connections</h2>
+        <h2>Computers</h2>
+        <div className="ra-connection-list">
+          {sources.map(source => (
+            <div className="ra-line" key={source.connectionId}>
+              <i className="ra-dot" data-connected={source.reachable === true} />
+              <strong>{source.label || (source.kind === 'local' ? 'This device' : 'Hermes connection')}</strong>
+              <span className="ra-muted">
+                {source.reachable === true ? 'Connected' : source.reachable === false ? 'Offline' : 'Status unavailable'}
+              </span>
+            </div>
+          ))}
+          {!sources.length && <p className="ra-muted">Waiting for the Hermes connection registry.</p>}
+        </div>
+        <h2>Linked services</h2>
+        <div className="ra-connection-list">
+          {connectors.map(connection => (
+            <div className="ra-line" key={connection.connector}>
+              <i className="ra-dot" data-connected={connection.connected} />
+              <strong>{connection.connector}</strong>
+              <span className="ra-muted">
+                {connection.connected ? 'Connected' : (connection.connection_status ?? 'Disconnected')}
+              </span>
+            </div>
+          ))}
+          {!connectors.length && (
+            <p className="ra-muted">
+              {links.isError
+                ? 'Connector status unavailable.'
+                : links.isPending
+                  ? 'Loading connectors...'
+                  : 'No linked connectors.'}
+            </p>
+          )}
+        </div>
       </div>
     </Page>
   )
@@ -285,14 +287,30 @@ export function Routines({ bots, compact = false }: { bots: RosterRow[]; compact
         jobs.map(renderBlock)
       ) : (
         <div className="ra-calendar">
-          {week.map(day => (
-            <section key={localDay(day)}>
-              <h3>{day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</h3>
-              {jobs
-                .filter(({ job }) => job.next_run_at && localDay(new Date(job.next_run_at)) === localDay(day))
-                .map(renderBlock)}
-            </section>
-          ))}
+          <div className="ra-calendar-time" aria-hidden="true">
+            <span />
+            {Array.from({ length: 12 }, (_, index) => (
+              <span key={index}>{String(index * 2).padStart(2, '0')}:00</span>
+            ))}
+          </div>
+          {week.map(day => {
+            const date = localDay(day)
+            const entries = jobs.filter(({ job }) => job.next_run_at && localDay(new Date(job.next_run_at)) === date)
+            return (
+              <section key={date}>
+                <h3 data-today={date === localDay(today)}>
+                  {day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}
+                </h3>
+                {Array.from({ length: 12 }, (_, index) => (
+                  <div className="ra-calendar-slot" key={index}>
+                    {entries
+                      .filter(({ job }) => Math.floor(new Date(job.next_run_at!).getHours() / 2) === index)
+                      .map(renderBlock)}
+                  </div>
+                ))}
+              </section>
+            )
+          })}
         </div>
       )}
       {detail && (
@@ -314,7 +332,10 @@ export function Routines({ bots, compact = false }: { bots: RosterRow[]; compact
     content
   ) : (
     <Page title="Routines" action={<button onClick={() => navigate(CRON_ROUTE)}>Manage routines</button>}>
-      <p className="ra-muted">Next scheduled runs this week</p>
+      <p className="ra-muted">
+        Week of {week[0].toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ?{' '}
+        {Intl.DateTimeFormat().resolvedOptions().timeZone}
+      </p>
       {content}
     </Page>
   )

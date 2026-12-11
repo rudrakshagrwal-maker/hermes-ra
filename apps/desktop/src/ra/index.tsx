@@ -3,15 +3,17 @@ import { host, useValue } from '@hermes/plugin-sdk'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, ExternalLink, House, Link2, Search, Settings, Users } from 'lucide-react'
 import { computed } from 'nanostores'
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { startSessionDrag } from '@/app/chat/session-drag'
 import { AGENTS_ROUTE, SETTINGS_ROUTE } from '@/app/routes'
 import { PaneVisibleContext } from '@/components/pane-shell/pane-visibility'
+import { focusedSessionTabAnchor } from '@/components/pane-shell/tree/store'
 import { setPaneRouteCollapsed } from '@/components/pane-shell/tree/store-route-collapse'
 import { isBrowserHostedDesktop } from '@/lib/platform'
 import { $botsPaneHosted } from '@/plugins/hermes-bots/bots-pane-host'
+import { $openBotChat } from '@/plugins/hermes-bots/bot-state'
 import { botRosterKey, botSourceStatus, rosterQueryOptions } from '@/plugins/hermes-bots/data'
 import { displayName } from '@/plugins/hermes-bots/labels'
 import { openRosterBot } from '@/plugins/hermes-bots/roster-actions'
@@ -19,13 +21,17 @@ import type { RosterRow } from '@/plugins/hermes-bots/types'
 import { $clarifyRequests } from '@/store/clarify'
 import { $focusedAgentOwner } from '@/store/focused-agent'
 import { $approvalRequests } from '@/store/prompts'
-import { $sessionStates, runtimeSessionOwner } from '@/store/session-states'
+import { $sessionStates, openSessionTile, runtimeSessionOwner } from '@/store/session-states'
 
-import { Painting, usePaintedAppearance } from './appearance'
+import { usePaintedAppearance } from './appearance'
 import { Orb } from './orb'
 import { AgentOverview, companyNames, CompanySpace, Connections, Home, Page, Routines } from './pages'
 import { brandForBot, type CompanyBrand, visibleBots } from './roster'
 import './workspace.css'
+
+const Painting = lazy(() => import('./painting').then(module => ({ default: module.Painting })))
+
+const PaintingChoices = lazy(() => import('./painting').then(module => ({ default: module.PaintingChoices })))
 
 const EMPTY: RosterRow[] = []
 const $workingOwners = computed($sessionStates, sessions => {
@@ -91,17 +97,20 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
   const decisions = useStore($decisions)
   const [screen, setScreen] = useState<{ view: View; key: string } | null>(() => ({ view: 'home', key: location.key }))
   const view = screen?.key === location.key ? screen.view : null
+  const [openedWorkspace, setOpenedWorkspace] = useState(false)
+  if (!view && !openedWorkspace) setOpenedWorkspace(true)
+  const mountWorkspace = openedWorkspace || !view
   const show = (next: View) => setScreen({ view: next, key: location.key })
   const [agent, selectAgent] = useState('')
   const [query, setQuery] = useState('')
   const [originalNav, setOriginalNav] = useState(false)
-  const { painted, change } = usePaintedAppearance()
+  const { painted, change, selected: painting, choose } = usePaintedAppearance()
 
   useLayoutEffect(() => {
-    if (originalNav) return
+    if (originalNav || !mountWorkspace) return
     setPaneRouteCollapsed('sessions', true)
     return () => setPaneRouteCollapsed('sessions', false)
-  }, [originalNav])
+  }, [originalNav, mountWorkspace])
 
   const selected = bots.find(bot => botRosterKey(bot) === agent)
   const machineGroups = useMemo(() => {
@@ -121,11 +130,21 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
       .includes(query.trim().toLowerCase())
   const workingBots = bots.filter(bot => working.has(botRosterKey(bot)))
   const focusedKey = focused && botRosterKey({ connectionId: focused.connectionId ?? undefined, name: focused.profile })
+  const pinned = bots.find(bot => botMeta(bot)?.pinned && /hermes ea/i.test(displayName(bot, botMeta(bot))))
 
-  async function openBot(bot: RosterRow, tab = false) {
-    if (await openRosterBot(bot, { intent: tab ? 'tab' : 'in-place', label: displayName(bot, botMeta(bot)) })) {
-      setScreen(null)
+  async function openBot(bot: RosterRow, intent: 'in-place' | 'tab' | 'split' = 'in-place') {
+    const anchor = focusedSessionTabAnchor() ?? 'workspace'
+    setOpenedWorkspace(true)
+    const opened = await openRosterBot(bot, {
+      intent: intent === 'in-place' ? 'in-place' : 'tab',
+      label: displayName(bot, botMeta(bot))
+    })
+    if (!opened) return
+    const canonical = $openBotChat.get()
+    if (intent === 'split' && canonical?.key === botRosterKey(bot) && canonical.openedSessionId) {
+      openSessionTile(canonical.openedSessionId, 'right', anchor)
     }
+    setScreen(null)
   }
   function openAgent(bot: RosterRow) {
     selectAgent(botRosterKey(bot))
@@ -142,7 +161,7 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
         <button
           className="ra-bot-open"
           disabled={!botSourceStatus(bot).available}
-          onClick={event => void openBot(bot, event.ctrlKey || event.metaKey)}
+          onClick={event => void openBot(bot, event.ctrlKey || event.metaKey ? 'tab' : 'in-place')}
           onPointerDown={event => {
             if (!view && stored && event.button === 0 && !event.metaKey && !event.ctrlKey) {
               startSessionDrag(
@@ -183,7 +202,11 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
 
   return (
     <div className="ra-workspace" data-painted={painted || undefined}>
-      {painted && <Painting />}
+      {painted && (
+        <Suspense fallback={null}>
+          <Painting selected={painting} />
+        </Suspense>
+      )}
       <aside className="ra-rail">
         <header>
           <button type="button" aria-label="Return to chat" onClick={() => setScreen(null)}>
@@ -219,11 +242,12 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
             ))}
         </nav>
         <div className="ra-tree">
+          {pinned && matches(pinned) && <div className="ra-pinned">{botRow(pinned)}</div>}
           <h2>Machines</h2>
           {[...new Set([...sources.map(source => source.connectionId), ...machineGroups.keys()])].map(id => {
             const source = sources.find(item => item.connectionId === id)
             const members = machineGroups.get(id) ?? EMPTY
-            const shown = members.filter(matches)
+            const shown = members.filter(bot => bot !== pinned && matches(bot))
             if (query && !shown.length) return null
             return (
               <details key={id} open>
@@ -263,9 +287,11 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
       </aside>
       {originalNav && <div className="ra-native-navigation">{navigation}</div>}
       <main className="ra-stage">
-        <div className="ra-native-workspace" inert={!!view} aria-hidden={!!view}>
-          <PaneVisibleContext.Provider value={!view}>{children}</PaneVisibleContext.Provider>
-        </div>
+        {mountWorkspace && (
+          <div className="ra-native-workspace" inert={!!view} aria-hidden={!!view}>
+            <PaneVisibleContext.Provider value={!view}>{children}</PaneVisibleContext.Provider>
+          </div>
+        )}
         {view === 'home' && <Home moving={workingBots} openBot={bot => void openBot(bot)} />}
         {view === 'agents' &&
           (selected ? (
@@ -291,11 +317,33 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
                 </button>
               }
             >
-              {bots
-
-                .filter(matches)
-                .map(botRow)}
-              {!bots.length && <p className="ra-muted">No agents found.</p>}
+              <div className="ra-content ra-roster">
+                <h2>Agents</h2>
+                <p className="ra-muted">Open a chat in a split or view the screen and routines.</p>
+                {bots.filter(matches).map(bot => {
+                  const key = botRosterKey(bot)
+                  const status = botSourceStatus(bot)
+                  return (
+                    <article className="ra-agent-row" key={key}>
+                      <div className="ra-agent-row-title">
+                        <Orb brand={brandForBot(bot)} working={working.has(key)} />
+                        <div>
+                          <h3>{displayName(bot, botMeta(bot))}</h3>
+                          <small>{bot.description || bot.title || bot.connectionLabel}</small>
+                        </div>
+                      </div>
+                      <small>{!status.available ? status.label : working.has(key) ? 'Working' : 'Idle'}</small>
+                      <div className="ra-actions">
+                        <button disabled={!status.available} onClick={() => void openBot(bot, 'split')}>
+                          Open in split
+                        </button>
+                        <button onClick={() => openAgent(bot)}>Overview</button>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+              {!bots.filter(matches).length && <p className="ra-muted">No agents found.</p>}
             </Page>
           ))}
         {view === 'connections' && <Connections sources={sources} />}
@@ -303,14 +351,29 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
         {view === 'settings' && (
           <Page title="Settings">
             <h2>Appearance</h2>
-            <div className="ra-card ra-actions">
-              <button aria-pressed={!painted} onClick={() => change(false)}>
-                Plain black
+            <div className="ra-appearance-grid">
+              <button className="ra-card" aria-pressed={!painted} onClick={() => change(false)}>
+                <span className="ra-appearance-preview" aria-hidden="true">
+                  <i />
+                  <i />
+                </span>
+                <strong>Plain black</strong>
+                <small>Black window with dark floating panels</small>
               </button>
-              <button aria-pressed={painted} onClick={() => change(true)}>
-                Painted
+              <button className="ra-card" aria-pressed={painted} onClick={() => change(true)}>
+                <span className="ra-appearance-preview ra-appearance-painted" aria-hidden="true">
+                  <i />
+                  <i />
+                </span>
+                <strong>Painted background</strong>
+                <small>Rotates hourly with a one-second crossfade</small>
               </button>
             </div>
+            {painted && (
+              <Suspense fallback={null}>
+                <PaintingChoices selected={painting} choose={choose} />
+              </Suspense>
+            )}
             <h2>Desktop</h2>
             <div className="ra-card ra-actions">
               <button onClick={() => setOriginalNav(!originalNav)}>
