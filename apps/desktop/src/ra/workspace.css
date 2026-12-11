@@ -17,6 +17,15 @@
   --artwork-paint: none;
   --portal-page-background: var(--ra-surface);
   --portal-composer-fill: #151515;
+  --portal-composer-prompt-ink: #aaa;
+  --portal-nav-ink: #bbb;
+  --portal-nav-ink-active: #eee;
+  --portal-nav-fill-hover: var(--ra-hover);
+  --portal-nav-fill-selected: var(--ra-active);
+  --portal-text-primary: #eee;
+  --portal-text-secondary: #bebebe;
+  --portal-text-tertiary: #aaa;
+  --portal-text-quaternary: #989898;
   --ui-text-primary: #eee;
   --ui-text-secondary: #bebebe;
   --ui-stroke-secondary: var(--ra-edge);
@@ -321,6 +330,9 @@
   border: 1px solid var(--ra-edge);
   border-radius: var(--ra-radius);
   background: var(--ra-surface);
+}
+:root[data-shell='portal'] .ra-native-workspace [data-zone-tabstrip] [role='tab'] {
+  border-radius: 999px;
 }
 
 .ra-page {
