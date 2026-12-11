@@ -1,0 +1,58 @@
+﻿name: RA weekly upstream sync
+on:
+  schedule:
+    - cron: '20 2 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+  actions: write
+concurrency:
+  group: ra-upstream-sync
+  cancel-in-progress: false
+jobs:
+  rebase:
+    if: github.repository == 'rudrakshagrwal-maker/hermes-ra' && github.ref == 'refs/heads/ra'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ra
+          fetch-depth: 0
+      - name: Rebase RA onto Nous main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream https://github.com/NousResearch/hermes-agent.git
+          git fetch --no-tags upstream main
+          base="$(git rev-parse HEAD)"
+          upstream="$(git rev-parse upstream/main)"
+          git merge-base --is-ancestor "$upstream" "$base" && exit 0
+          report_failure() {
+            local title="$1" detail="$2"
+            local report="$RUNNER_TEMP/hermes-sync.txt"
+            printf '%s\n\nRA before sync: %s\nNous main: %s\nRun: %s/%s/actions/runs/%s\n' \
+              "$detail" "$base" "$upstream" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$report"
+            if ! gh issue list --state open --search "$title in:title" --json title --jq '.[].title' | grep -Fxq "$title"; then
+              gh issue create --title "$title" --body-file "$report"
+            fi
+          }
+          if ! git rebase upstream/main; then
+            commit="$(git rev-parse --short REBASE_HEAD 2>/dev/null || git rev-parse --short HEAD)"
+            subject="$(git log -1 --format='%s' "$commit")"
+            paths="$(git diff --name-only --diff-filter=U)"
+            git rebase --abort
+            report_failure "RA upstream conflict $commit" "Rebase stopped at $commit ($subject). Resolve locally before publishing. Conflicting paths: $paths"
+            exit 1
+          fi
+          if ! git push --force-with-lease="refs/heads/ra:$base" origin HEAD:refs/heads/ra; then
+            report_failure "RA upstream could not update ${base:0:12}" 'The lease or repository permissions rejected the update. Check the run log before retrying.'
+            exit 1
+          fi
+          # A GITHUB_TOKEN push does not trigger a new push workflow.
+          gh workflow run ra-windows.yml --ref ra -f synced_sha="$(git rev-parse HEAD)"

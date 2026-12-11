@@ -1,0 +1,88 @@
+﻿name: RA Windows desktop
+on:
+  push:
+    branches: [ra]
+  workflow_dispatch:
+    inputs:
+      synced_sha:
+        description: Commit pushed by the scheduled upstream sync
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ra-windows
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.repository == 'rudrakshagrwal-maker/hermes-ra' && github.ref == 'refs/heads/ra'
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - name: Verify scheduled build revision
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          SYNCED_SHA: ${{ inputs.synced_sha }}
+        run: test "$SYNCED_SHA" = "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pm
+        with:
+          toolchain: all
+          extras: '[]'
+          test-environment: 'true'
+      - name: Install locked workspace dependencies
+        shell: bash
+        run: just js-install
+      - name: Prepare Electron and build
+        shell: bash
+        run: |
+          just electron-runtime
+          just desktop-build
+      - name: Package the unsigned Windows desktop
+        working-directory: apps/desktop
+        shell: bash
+        run: pnpm run builder --dir --publish never --win --x64
+      - name: Archive the unpacked app
+        shell: pwsh
+        run: |
+          $root = 'apps/desktop/release'
+          if (-not (Test-Path "$root/win-unpacked/Hermes.exe")) { throw 'Hermes.exe is missing' }
+          if (-not (Test-Path "$root/win-unpacked/resources/app.asar")) { throw 'app.asar is missing' }
+          tar.exe -a -cf hermes-ra-win-x64.zip -C $root win-unpacked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hermes-ra-win-x64
+          path: hermes-ra-win-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+  release:
+    needs: windows
+    if: github.repository == 'rudrakshagrwal-maker/hermes-ra' && github.ref == 'refs/heads/ra'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hermes-ra-win-x64
+      - name: Publish the current private build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/branches/ra" --jq '.commit.sha')"
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo 'A newer commit is queued. This build is in Actions.'
+            exit 0
+          fi
+          if gh release view ra-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload ra-latest hermes-ra-win-x64.zip --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit ra-latest --notes "Windows x64 desktop from $GITHUB_SHA. Unsigned." -R "$GITHUB_REPOSITORY"
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/ra-latest" -f sha="$GITHUB_SHA" -F force=true
+          else
+            gh release create ra-latest hermes-ra-win-x64.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Hermes RA for Windows' --notes "Windows x64 desktop from $GITHUB_SHA. Unsigned."
+          fi
