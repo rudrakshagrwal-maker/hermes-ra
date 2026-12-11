@@ -202,6 +202,7 @@ export function Connections({ sources }: { sources: GatewaySource[] }) {
   const navigate = useNavigate()
   const scope = useStore($apiRequestScope)
   const links = useConnectorsListQuery(scope)
+  const connectors = links.data?.connectors ?? []
   return (
     <Page title="Connections" action={<button onClick={() => navigate(CONNECTIONS_ROUTE)}>Manage connections</button>}>
       <h2>Computers</h2>
@@ -219,7 +220,7 @@ export function Connections({ sources }: { sources: GatewaySource[] }) {
       </div>
       <h2>Linked services</h2>
       <div className="ra-card">
-        {links.data?.connectors.map(connection => (
+        {connectors.map(connection => (
           <div className="ra-line" key={connection.connector}>
             <i className="ra-dot" data-connected={connection.connected} />
             <strong>{connection.connector}</strong>
@@ -228,7 +229,7 @@ export function Connections({ sources }: { sources: GatewaySource[] }) {
             </span>
           </div>
         ))}
-        {!links.data?.connectors.length && (
+        {!connectors.length && (
           <p className="ra-muted">
             {links.isError
               ? 'Connector status unavailable.'

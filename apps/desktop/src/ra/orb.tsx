@@ -19,7 +19,6 @@ const palettes = {
 interface Target {
   canvas: HTMLCanvasElement
   brand: Brand
-  animate: boolean
 }
 
 const targets = new Set<Target>()
@@ -27,7 +26,6 @@ const size = 80
 let renderer: ReturnType<typeof makeRenderer>
 let initialized = false
 let frame = 0
-const dirty = new Set<Target>()
 
 function makeRenderer() {
   const canvas = document.createElement('canvas')
@@ -65,9 +63,9 @@ function makeRenderer() {
 
   return (target: Target, ms: number) => {
     if (!target.canvas.getClientRects().length) return
-    gl.uniform1f(time, target.animate ? ms / 1000 : 0)
-    gl.uniform1f(awake, target.animate ? 0.84 : 0.43)
-    gl.uniform1f(energy, target.animate ? 0.74 : 0.36)
+    gl.uniform1f(time, ms / 1000)
+    gl.uniform1f(awake, 0.84)
+    gl.uniform1f(energy, 0.74)
     palettes[target.brand].forEach((rgb, i) =>
       gl.uniform3f(colors[i], (rgb >> 16) / 255, ((rgb >> 8) & 255) / 255, (rgb & 255) / 255)
     )
@@ -79,7 +77,7 @@ function makeRenderer() {
 }
 
 function scheduleDraw() {
-  if (frame || document.hidden || (!dirty.size && ![...targets].some(t => t.animate))) return
+  if (frame || document.hidden || !targets.size) return
   frame = window.setTimeout(() => {
     frame = 0
     if (document.hidden) return
@@ -88,22 +86,33 @@ function scheduleDraw() {
       initialized = true
     }
     if (!renderer) return
-    for (const target of targets) {
-      if (target.animate || dirty.has(target)) renderer(target, performance.now())
-    }
-    dirty.clear()
+    for (const target of targets) renderer(target, performance.now())
     scheduleDraw()
   }, 66)
 }
 
-function redrawVisible() {
-  if (document.hidden) {
-    window.clearTimeout(frame)
-    frame = 0
-  } else {
-    for (const target of targets) dirty.add(target)
-    scheduleDraw()
-  }
+function pauseDraw() {
+  window.clearTimeout(frame)
+  frame = 0
+}
+
+function onVisibilityChange() {
+  if (document.hidden) pauseDraw()
+  else scheduleDraw()
+}
+
+function start(target: Target) {
+  if (!targets.size) document.addEventListener('visibilitychange', onVisibilityChange)
+  targets.add(target)
+  scheduleDraw()
+}
+
+function stop(target: Target) {
+  if (!targets.delete(target)) return
+  target.canvas.getContext('2d')?.clearRect(0, 0, size, size)
+  if (targets.size) return
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  pauseDraw()
 }
 
 export function Orb({ brand, working = false }: { brand: Brand; working?: boolean }) {
@@ -114,26 +123,16 @@ export function Orb({ brand, working = false }: { brand: Brand; working?: boolea
     const node = canvas.current
     if (!node) return
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const target = { canvas: node, brand, animate: false }
+    const target = { canvas: node, brand }
     const update = () => {
-      target.animate = !motion.matches && (working || hover)
-      dirty.add(target)
-      scheduleDraw()
+      if (!motion.matches && (working || hover)) start(target)
+      else stop(target)
     }
-    if (!targets.size) document.addEventListener('visibilitychange', redrawVisible)
-    targets.add(target)
     motion.addEventListener('change', update)
     update()
-
     return () => {
       motion.removeEventListener('change', update)
-      targets.delete(target)
-      dirty.delete(target)
-      if (!targets.size) {
-        document.removeEventListener('visibilitychange', redrawVisible)
-        window.clearTimeout(frame)
-        frame = 0
-      }
+      stop(target)
     }
   }, [brand, working, hover])
 

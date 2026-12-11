@@ -1,4 +1,6 @@
 import { useStore } from '@nanostores/react'
+import { host, useValue } from '@hermes/plugin-sdk'
+import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, ExternalLink, House, Link2, Search, Settings, Users } from 'lucide-react'
 import { computed } from 'nanostores'
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
@@ -6,8 +8,11 @@ import { useLocation, useNavigate } from 'react-router'
 
 import { startSessionDrag } from '@/app/chat/session-drag'
 import { AGENTS_ROUTE, SETTINGS_ROUTE } from '@/app/routes'
+import { PaneVisibleContext } from '@/components/pane-shell/pane-visibility'
 import { setPaneRouteCollapsed } from '@/components/pane-shell/tree/store-route-collapse'
-import { botRosterKey, botSourceStatus, useRoster } from '@/plugins/hermes-bots/data'
+import { isBrowserHostedDesktop } from '@/lib/platform'
+import { $botsPaneHosted } from '@/plugins/hermes-bots/bots-pane-host'
+import { botRosterKey, botSourceStatus, rosterQueryOptions } from '@/plugins/hermes-bots/data'
 import { displayName } from '@/plugins/hermes-bots/labels'
 import { openRosterBot } from '@/plugins/hermes-bots/roster-actions'
 import type { RosterRow } from '@/plugins/hermes-bots/types'
@@ -59,7 +64,7 @@ export function RaWorkspace({
   enabled: boolean
 }) {
   const stock = import.meta.env.DEV && new URLSearchParams(window.location.search).get('ra') === 'stock'
-  return enabled && !stock ? (
+  return enabled && !stock && (import.meta.env.DEV || !isBrowserHostedDesktop()) ? (
     <Workspace navigation={navigation}>{children}</Workspace>
   ) : (
     <>
@@ -72,7 +77,12 @@ export function RaWorkspace({
 function Workspace({ children, navigation }: { children: ReactNode; navigation: ReactNode }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const { data, isPending, isError } = useRoster()
+  const connectionId = useValue(host.state.connectionId)
+  const classicBots = useStore($botsPaneHosted)
+  const { data, isPending, isError } = useQuery({
+    ...rosterQueryOptions(connectionId),
+    refetchInterval: classicBots ? 30_000 : false
+  })
   const rawBots = data?.profiles ?? EMPTY
   const bots = useMemo(() => visibleBots(rawBots), [rawBots])
   const workingJSON = useStore($workingOwners)
@@ -254,7 +264,7 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
       {originalNav && <div className="ra-native-navigation">{navigation}</div>}
       <main className="ra-stage">
         <div className="ra-native-workspace" inert={!!view} aria-hidden={!!view}>
-          {children}
+          <PaneVisibleContext.Provider value={!view}>{children}</PaneVisibleContext.Provider>
         </div>
         {view === 'home' && <Home moving={workingBots} openBot={bot => void openBot(bot)} />}
         {view === 'agents' &&

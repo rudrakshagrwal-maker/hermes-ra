@@ -305,6 +305,7 @@
   flex: 1;
 }
 .ra-native-workspace[inert] {
+  content-visibility: hidden;
   visibility: hidden;
 }
 .ra-native-workspace [data-slot='layout-cover'] {
