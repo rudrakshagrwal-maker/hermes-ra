@@ -1,0 +1,463 @@
+.ra-workspace {
+  --ra-gap: 6px;
+  --ra-radius: 10px;
+  --ra-surface: #111;
+  --ra-edge: rgb(255 255 255 / 10%);
+  --ra-quiet: #989898;
+  --ra-hover: rgb(255 255 255 / 8%);
+  --ra-active: rgb(255 255 255 / 12%);
+  --ui-bg-chrome: #000;
+  --ui-chat-surface-background: var(--ra-surface);
+  --ui-editor-surface-background: var(--ra-surface);
+  --portal-surface-stage: var(--ra-surface);
+  --portal-page-background: var(--ra-surface);
+  --portal-composer-fill: #151515;
+  --ui-text-primary: #eee;
+  --ui-text-secondary: #bebebe;
+  --ui-stroke-secondary: var(--ra-edge);
+  --foreground: #eee;
+  --muted-foreground: #a2a2a2;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  gap: var(--ra-gap);
+  padding: var(--ra-gap);
+  isolation: isolate;
+  color: var(--ui-text-primary);
+  background: #000;
+  font-size: 13px;
+  color-scheme: dark;
+}
+
+.ra-workspace[data-painted] {
+  --ra-surface: rgb(14 14 14 / 81%);
+}
+
+.ra-painting {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ra-painting img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ra-painting img + img {
+  animation: ra-painting-in 1s ease both;
+}
+
+@keyframes ra-painting-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.ra-workspace :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.ra-workspace h1 {
+  font-size: 15px;
+  font-weight: 650;
+}
+.ra-workspace h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ra-workspace h3 {
+  font-weight: 600;
+}
+
+.ra-rail,
+.ra-page,
+.ra-stage,
+.ra-tree {
+  min-width: 0;
+  min-height: 0;
+}
+
+.ra-rail {
+  display: flex;
+  width: clamp(176px, 18vw, 254px);
+  flex: none;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0 4px 4px;
+}
+
+.ra-rail > header,
+.ra-search,
+.ra-rail nav button,
+.ra-settings-link {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  text-align: start;
+}
+
+.ra-rail > header {
+  padding-inline-start: 4px;
+}
+.ra-rail > header button {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--ra-active);
+}
+.ra-search {
+  border: 1px solid var(--ra-edge);
+  background: var(--ra-surface);
+  color: var(--ra-quiet);
+}
+.ra-search input {
+  min-width: 0;
+  width: 100%;
+  outline: none;
+  background: transparent;
+  color: white;
+  font: inherit;
+}
+.ra-search:focus-within {
+  border-color: #707070;
+}
+.ra-rail nav {
+  display: grid;
+  gap: 2px;
+}
+.ra-rail nav button:hover,
+.ra-settings-link:hover,
+.ra-space-link:hover,
+.ra-bot:hover {
+  background: var(--ra-hover);
+}
+.ra-rail button[aria-current='page'],
+.ra-bot[data-current='true'] {
+  background: var(--ra-active);
+}
+.ra-count {
+  margin-inline-start: auto;
+  color: #ef9e54;
+  font-weight: 600;
+}
+
+.ra-tree {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ra-tree h2 {
+  margin: 8px 5px 4px;
+  color: var(--ra-quiet);
+  font-size: 11px;
+  font-weight: 550;
+}
+.ra-tree details {
+  margin-bottom: 4px;
+}
+.ra-tree summary {
+  padding: 5px;
+  cursor: pointer;
+  color: #ccc;
+  font-size: 12px;
+}
+.ra-space-link {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  text-align: start;
+  color: #ccc;
+}
+.ra-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin-inline: 4px;
+  border-radius: 50%;
+  background: #707070;
+  vertical-align: 2px;
+}
+.ra-dot[data-connected='true'] {
+  background: #4fc783;
+}
+
+.ra-bot {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  border-radius: 8px;
+}
+.ra-bot-open {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  text-align: start;
+}
+.ra-bot-open > span:last-child {
+  min-width: 0;
+}
+.ra-bot-open strong,
+.ra-bot-open small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ra-bot-open strong {
+  font-weight: 600;
+}
+.ra-bot-open small {
+  color: var(--ra-quiet);
+}
+.ra-bot-open:disabled {
+  opacity: 0.55;
+}
+.ra-bot-overview {
+  flex: none;
+  margin-inline-end: 3px;
+  padding: 4px;
+  border-radius: 4px;
+  color: #ccc;
+  opacity: 0;
+}
+.ra-bot:is(:hover, :focus-within) .ra-bot-overview {
+  opacity: 1;
+}
+.ra-bot-overview:is(:hover, :focus-visible) {
+  background: var(--ra-hover);
+}
+
+.ra-orb {
+  position: relative;
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ra-orb-color) 60%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 38%, var(--ra-orb-color), #0a1d2b 73%);
+  --ra-orb-color: #8acce9;
+}
+.ra-orb[data-brand='a2z'] {
+  --ra-orb-color: #349af3;
+}
+.ra-orb[data-brand='ecovalley'] {
+  --ra-orb-color: #4dd59c;
+}
+.ra-orb[data-brand='safure'] {
+  --ra-orb-color: #24bfeb;
+}
+.ra-orb canvas,
+.ra-orb img,
+.ra-orb b {
+  grid-area: 1 / 1;
+}
+.ra-orb canvas {
+  width: 100%;
+  height: 100%;
+}
+.ra-orb img {
+  z-index: 1;
+  width: 52%;
+  height: 52%;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+.ra-orb b {
+  z-index: 1;
+  color: white;
+  font-size: 12px;
+}
+
+.ra-native-navigation:not([hidden]) {
+  display: flex;
+  flex: none;
+}
+.ra-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+}
+.ra-native-workspace {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.ra-native-workspace[inert] {
+  visibility: hidden;
+}
+.ra-native-workspace [data-slot='layout-cover'] {
+  background: transparent;
+}
+.ra-native-workspace [data-tree-group] {
+  overflow: clip;
+  border: 1px solid var(--ra-edge);
+  border-radius: var(--ra-radius);
+  background: var(--ra-surface);
+}
+
+.ra-page {
+  position: absolute;
+  display: flex;
+  inset: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ra-edge);
+  border-radius: var(--ra-radius);
+  background: var(--ra-surface);
+}
+.ra-page > header {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ra-edge);
+}
+.ra-page-body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ra-page button,
+.ra-page input {
+  min-height: 27px;
+  padding: 4px 8px;
+  border: 1px solid var(--ra-edge);
+  border-radius: 7px;
+  background: rgb(0 0 0 / 25%);
+  color: inherit;
+  font: inherit;
+}
+.ra-page button:is(:hover, [aria-pressed='true']) {
+  background: var(--ra-active);
+}
+.ra-page button:disabled {
+  opacity: 0.55;
+}
+.ra-page .ra-bot button {
+  border: 0;
+  background: transparent;
+}
+.ra-page .ra-bot-open {
+  min-height: 44px;
+}
+.ra-card {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ra-edge);
+  border-radius: var(--ra-radius);
+  background: rgb(0 0 0 / 17%);
+}
+.ra-card h3 + p,
+.ra-card p + p {
+  margin-block-start: 6px;
+}
+.ra-line,
+.ra-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.ra-line {
+  min-height: 36px;
+}
+.ra-line > :last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+.ra-muted,
+.ra-workspace small {
+  color: var(--ra-quiet);
+  font-size: 12px;
+}
+.ra-home {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.52fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.ra-home > section {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+}
+.ra-decision p {
+  overflow-wrap: anywhere;
+  color: #c7c7c7;
+}
+.ra-decision .ra-actions {
+  margin-block-start: 8px;
+}
+.ra-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(92px, 1fr));
+  gap: var(--ra-gap);
+  overflow-x: auto;
+}
+.ra-calendar section {
+  display: flex;
+  min-height: 176px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid var(--ra-edge);
+  border-radius: 8px;
+}
+.ra-routine {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.ra-workspace :is(button, summary):focus-visible {
+  outline: 1px solid #aaa;
+  outline-offset: -2px;
+}
+
+@media (max-width: 660px) {
+  .ra-rail {
+    width: 150px;
+  }
+  .ra-home {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ra-painting img + img {
+    animation: none;
+  }
+}
+.ra-space-list {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}

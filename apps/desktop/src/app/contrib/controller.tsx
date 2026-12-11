@@ -70,6 +70,7 @@ import {
 import { type KeybindContribution, KEYBINDS_AREA } from '@/lib/keybinds/actions'
 import { TRANSCRIPT_DIRECTIVE_AREA, type TranscriptDirectiveContribution } from '@/lib/transcript-directives'
 import { setYoloEnabled } from '@/lib/yolo-session'
+import { RaWorkspace } from '@/ra'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { watchDeadSessionPrune } from '@/store/dead-session-prune'
 import { watchInbox } from '@/store/inbox'
@@ -930,8 +931,9 @@ export function ContribController() {
           style={{ '--titlebar-height': '0px' } as CSSProperties}
         >
           <div className="flex min-h-0 flex-1">
-            <WiredPane part="globalNav" />
-            <WorkspaceFrame />
+            <RaWorkspace enabled={isMainWindow()} navigation={<WiredPane part="globalNav" />}>
+              <WorkspaceFrame />
+            </RaWorkspace>
             <DeveloperRail />
           </div>
 
