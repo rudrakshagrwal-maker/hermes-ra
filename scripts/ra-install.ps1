@@ -5,9 +5,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repo = 'rudrakshagrwal-maker/hermes-ra'
-$release = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'hermes/hermes-agent/apps/desktop/release'))
-$target = Join-Path $release 'win-unpacked'
-$backup = Join-Path $release 'win-unpacked.ra-previous'
+# RA 13 Dec: the app lives outside hermes-agent so `hermes update` rebuilds can never overwrite it.
+$release = [IO.Path]::GetFullPath($env:LOCALAPPDATA)
+$target = Join-Path $release 'HermesRA'
+$backup = Join-Path $release 'HermesRA.previous'
 $exe = Join-Path $target 'Hermes.exe'
 $backupExe = Join-Path $backup 'Hermes.exe'
 
