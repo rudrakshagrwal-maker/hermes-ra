@@ -70,7 +70,7 @@ describe('update entry points under Hermes Cloud', () => {
     expect(updates.$updateOverlayOpen.get()).toBe(false)
   })
 
-  it('native Desktop connected to a Cloud agent still updates its own app, never the agent', async () => {
+  it('native Desktop connected to a Cloud agent skips client update checks and never updates the agent', async () => {
     setConnection(remote('https://lab.agents.nousresearch.com'))
 
     await updates.checkBackendUpdates({ force: true })
@@ -79,7 +79,7 @@ describe('update entry points under Hermes Cloud', () => {
     expect(updateHermesSpy).not.toHaveBeenCalled()
 
     await updates.checkUpdates({ force: true })
-    expect(clientCheck).toHaveBeenCalled()
+    expect(clientCheck).not.toHaveBeenCalled()
     updates.openUpdateOverlayFor('client')
     expect(updates.$updateOverlayOpen.get()).toBe(true)
   })

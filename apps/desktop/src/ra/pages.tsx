@@ -407,6 +407,26 @@ export const companyNames: Record<CompanyBrand, string> = {
   a2z: 'A2Z Livestock'
 }
 
+/** One card per company: its agents at a glance, one tap into the company space. */
+export function Projects({ bots, open }: { bots: RosterRow[]; open: (brand: CompanyBrand) => void }) {
+  return (
+    <Page title="Projects">
+      {(Object.keys(companyNames) as CompanyBrand[]).map(brand => {
+        const team = bots.filter(bot => brandForBot(bot) === brand)
+        return (
+          <button className="ra-card ra-project-card" key={brand} onClick={() => open(brand)}>
+            <Orb brand={brand} />
+            <span>
+              <strong>{companyNames[brand]}</strong>
+              <small>{team.length ? team.map(bot => displayName(bot)).join(', ') : 'No agents yet'}</small>
+            </span>
+          </button>
+        )
+      })}
+    </Page>
+  )
+}
+
 export function CompanySpace({
   brand,
   bots,

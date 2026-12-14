@@ -7,7 +7,7 @@ export type CompanyBrand = Exclude<Brand, 'ea'>
 
 export function brandForBot(bot: RosterRow): Brand {
   const name = `${bot.name} ${displayName(bot)}`.toLowerCase()
-  if (/safure|piper|tess/.test(name)) return 'safure'
+  if (/safure|piper|tess|claudia/.test(name)) return 'safure'
   if (/eco[ -]?valley/.test(name)) return 'ecovalley'
   if (/a2z/.test(name)) return 'a2z'
   return 'ea'

@@ -582,3 +582,12 @@
   object-fit: cover;
   border-radius: 4px;
 }
+
+/* Projects: one card per company. */
+.ra-page .ra-project-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: var(--ra-radius); text-align: start; cursor: pointer; }
+.ra-project-card span { display: grid; gap: 2px; min-width: 0; }
+.ra-project-card small { color: var(--ra-quiet, #aaa); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ra-project-card:hover { border-color: rgb(255 255 255 / 28%); }
+/* Attached files sit above the typed message, full width, in every composer layout. */
+[data-slot='composer-attachments'] { order: -1; grid-column: 1 / -1 !important; grid-row: 1 !important; }
+[data-slot='portal-composer-queued'] + [data-slot='composer-attachments'] { grid-row: 2 !important; }

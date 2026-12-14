@@ -50,19 +50,18 @@ describe('floating composer focus-follow vs an open floating layer', () => {
     document.body.innerHTML = ''
   })
 
-  it('leaves focus inside a floating layer, but still follows the pointer otherwise', () => {
-    const { editor, layerButton, plainButton, surface } = mount()
+  it('leaves focus inside a floating layer and on ordinary controls during hover', () => {
+    const { layerButton, plainButton, surface } = mount()
     unregister = registerFloatingComposer('surface-1', { groupId: 'g1', target: 'main' })
 
     layerButton.focus()
     movePointerOver(surface, 10)
     expect(document.activeElement).toBe(layerButton)
 
-    // Control: focus on an ordinary control in the surface is not "owned" —
-    // hovering the transcript hands the caret to the composer as before.
+    // RA: focus follows a click, never a hover.
     plainButton.focus()
     movePointerOver(surface, 20)
-    expect(document.activeElement).toBe(editor)
+    expect(document.activeElement).toBe(plainButton)
   })
 
   it.each(['connected', 'detached'] as const)('preserves return focus from a %s layer and selects its chat', state => {

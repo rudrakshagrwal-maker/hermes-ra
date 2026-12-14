@@ -207,7 +207,8 @@ function trackPointer(event: PointerEvent) {
     keyboardNavigation = false
   }
 
-  if (!target || (event.type === 'pointermove' && event.buttons !== 0)) {
+  // RA 13 Dec: focus follows a click, never a hover.
+  if (!target || event.type === 'pointermove') {
     return
   }
 

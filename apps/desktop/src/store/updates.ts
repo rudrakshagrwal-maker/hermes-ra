@@ -787,10 +787,11 @@ export function checkBackendUpdates({
 }
 
 export function checkUpdates({ force = false }: UpdateCheckOptions = {}): Promise<DesktopUpdateStatus | null> {
-  const bridge = window.hermesDesktop?.updates
+  // RA 13 Dec: no client update check; an update would wipe the RA build.
+  const bridge = null as null | NonNullable<typeof window.hermesDesktop>['updates']
 
   if (!bridge || cloudOwnsUpdates('client')) {
-    return Promise.resolve($updateStatus.get())
+    return Promise.resolve(clientCheckLane.isCacheCurrent() ? $updateStatus.get() : null)
   }
   if ($updateChecking.get()) {
     const running = clientCheckLane.inFlight('client')

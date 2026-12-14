@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { host, useValue } from '@hermes/plugin-sdk'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, ExternalLink, House, Link2, Search, Settings, Users } from 'lucide-react'
+import { Building2, CalendarDays, ExternalLink, House, Link2, Search, Settings, Users } from 'lucide-react'
 import { computed } from 'nanostores'
 import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -12,7 +12,6 @@ import { PaneVisibleContext } from '@/components/pane-shell/pane-visibility'
 import { focusedSessionTabAnchor } from '@/components/pane-shell/tree/store'
 import { setPaneRouteCollapsed } from '@/components/pane-shell/tree/store-route-collapse'
 import { isBrowserHostedDesktop } from '@/lib/platform'
-import { $botsPaneHosted } from '@/plugins/hermes-bots/bots-pane-host'
 import { $openBotChat } from '@/plugins/hermes-bots/bot-state'
 import { botRosterKey, botSourceStatus, rosterQueryOptions } from '@/plugins/hermes-bots/data'
 import { displayName } from '@/plugins/hermes-bots/labels'
@@ -25,7 +24,7 @@ import { $sessionStates, openSessionTile, runtimeSessionOwner } from '@/store/se
 
 import { usePaintedAppearance } from './appearance'
 import { Orb } from './orb'
-import { AgentOverview, companyNames, CompanySpace, Connections, Home, Page, Routines } from './pages'
+import { AgentOverview, companyNames, CompanySpace, Connections, Home, Page, Projects, Routines } from './pages'
 import { brandForBot, type CompanyBrand, visibleBots } from './roster'
 import './workspace.css'
 
@@ -53,6 +52,7 @@ const $decisions = computed(
 const nav = [
   { page: 'home', label: 'Home', icon: House },
   { page: 'agents', label: 'Agents', icon: Users },
+  { page: 'projects', label: 'Projects', icon: Building2 },
   { page: 'connections', label: 'Connections', icon: Link2 },
   { page: 'routines', label: 'Routines', icon: CalendarDays },
   { page: 'settings', label: 'Settings', icon: Settings }
@@ -84,10 +84,10 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
   const location = useLocation()
   const navigate = useNavigate()
   const connectionId = useValue(host.state.connectionId)
-  const classicBots = useStore($botsPaneHosted)
   const { data, isPending, isError } = useQuery({
     ...rosterQueryOptions(connectionId),
-    refetchInterval: classicBots ? 30_000 : false
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true
   })
   const rawBots = data?.profiles ?? EMPTY
   const bots = useMemo(() => visibleBots(rawBots), [rawBots])
@@ -231,7 +231,7 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
                 key={page}
                 aria-current={view === page ? 'page' : undefined}
                 onClick={() => {
-                  if (page === 'agents') selectAgent('')
+                  if (page === 'agents' || page === 'projects') selectAgent('')
                   show(page)
                 }}
               >
@@ -263,19 +263,6 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
           })}
           {isPending && <p className="ra-muted">Loading agents…</p>}
           {isError && <p className="ra-muted">Agent roster unavailable.</p>}
-          <h2>Company spaces</h2>
-          {Object.entries(companyNames).map(([brand, label]) => (
-            <button
-              className="ra-space-link"
-              key={brand}
-              onClick={() => {
-                selectAgent(brand)
-                show('agents')
-              }}
-            >
-              {label}
-            </button>
-          ))}
         </div>
         <button
           className="ra-settings-link"
@@ -296,13 +283,6 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
         {view === 'agents' &&
           (selected ? (
             <AgentOverview bot={selected} open={() => void openBot(selected)} showWorkspace={() => setScreen(null)} />
-          ) : Object.hasOwn(companyNames, agent) ? (
-            <CompanySpace
-              brand={agent as CompanyBrand}
-              bots={bots.filter(bot => brandForBot(bot) === agent)}
-              openBot={bot => void openBot(bot)}
-              openAgent={openAgent}
-            />
           ) : (
             <Page
               title="Agents"
@@ -345,6 +325,17 @@ function Workspace({ children, navigation }: { children: ReactNode; navigation: 
               </div>
               {!bots.filter(matches).length && <p className="ra-muted">No agents found.</p>}
             </Page>
+          ))}
+        {view === 'projects' &&
+          (Object.hasOwn(companyNames, agent) ? (
+            <CompanySpace
+              brand={agent as CompanyBrand}
+              bots={bots.filter(bot => brandForBot(bot) === agent)}
+              openBot={bot => void openBot(bot)}
+              openAgent={openAgent}
+            />
+          ) : (
+            <Projects bots={bots} open={brand => selectAgent(brand)} />
           ))}
         {view === 'connections' && <Connections sources={sources} />}
         {view === 'routines' && <Routines bots={bots.filter(bot => botSourceStatus(bot).available)} />}

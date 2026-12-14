@@ -4,8 +4,8 @@ import type { Translations } from './types'
 export const enBoot = {
   boot: {
     ready: 'Hermes Desktop is ready',
-    loadingDesktopHeadline: 'Loading the desktop app...',
-    loadingSubtitle: 'It opens here as soon as your agent is ready. This can take a moment.',
+    loadingDesktopHeadline: 'Connecting...',
+    loadingSubtitle: 'Linking to your agent. It opens here the moment it answers.',
     desktopBootFailedWithMessage: message => `Desktop boot failed: ${message}`,
     steps: {
       connectingGateway: 'Connecting live desktop gateway',

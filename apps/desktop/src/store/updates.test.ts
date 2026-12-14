@@ -686,11 +686,11 @@ describe('explicit update targets', () => {
 
   // The macOS "Check for Updates…" app-menu item — the OS-standard affordance
   // for updating THIS app — routes here via `hermes:open-updates`.
-  it('opens the client overlay on an explicit client target, even in remote mode', async () => {
+  it('opens the client overlay on an explicit client target without running a client check', () => {
     openUpdatesWindow('client')
 
     expect($updateOverlayTarget.get()).toBe('client')
-    await vi.waitFor(() => expect(checkClientMock).toHaveBeenCalledTimes(1))
+    expect(checkClientMock).not.toHaveBeenCalled()
     expect(checkHermesUpdateSpy).not.toHaveBeenCalled()
   })
 
@@ -803,12 +803,12 @@ describe('applyEverythingUpdate', () => {
   it('remote mode: updates the backend, then the still-behind client — the stale-GUI gap', async () => {
     setRemote(true)
     $backendUpdateStatus.set(status({ behind: 3 }))
-    // The client is ALSO behind; the old flow never touched it.
-    checkClientMock.mockResolvedValue(status({ behind: 7, updateAvailable: true }))
+    $updateStatus.set(status({ behind: 7, updateAvailable: true }))
 
     await applyEverythingUpdate()
 
     expect(updateHermesSpy).toHaveBeenCalledTimes(1)
+    expect(checkClientMock).not.toHaveBeenCalled()
     expect(applyClientMock).toHaveBeenCalledTimes(1)
   })
 
@@ -852,7 +852,7 @@ describe('applyEverythingUpdate', () => {
     setRemote(true)
     $mockConnectionsRegistry.set(registryOf(['local', 'vps']))
     updateHermesSpy.mockRejectedValue(new Error('backend gone'))
-    checkClientMock.mockResolvedValue(status({ behind: 4, updateAvailable: true }))
+    $updateStatus.set(status({ behind: 4, updateAvailable: true }))
 
     await applyEverythingUpdate()
 
@@ -890,19 +890,16 @@ describe('applyEverythingUpdate', () => {
     expect(updateAllMock).toHaveBeenCalledTimes(1)
   })
 
-  it('re-checks the client instead of trusting a stale cached status', async () => {
+  it('skips live client re-check so RA builds are not overwritten', async () => {
     setRemote(true)
     $backendUpdateStatus.set(status({ behind: 3 }))
-    // FAIL-BEFORE: `$updateStatus.get() ?? (await checkUpdates())` short-circuits
-    // on this cached row — captured up to a poll interval (30 min) ago, and
-    // before the backend leg ran — so the client apply was skipped and the app
-    // stayed stale. The live check says otherwise and must win.
     $updateStatus.set(status({ behind: 0, updateAvailable: false }))
     checkClientMock.mockResolvedValue(status({ behind: 7, updateAvailable: true }))
 
     await applyEverythingUpdate()
 
-    expect(applyClientMock).toHaveBeenCalledTimes(1)
+    expect(checkClientMock).not.toHaveBeenCalled()
+    expect(applyClientMock).not.toHaveBeenCalled()
   })
 
   it('falls back to the cached client status when the live re-check fails', async () => {
@@ -977,11 +974,12 @@ describe('client nudge after a backend update', () => {
     Object.defineProperty(window, 'hermesDesktop', { configurable: true, value: undefined, writable: true })
   })
 
-  it('warns when the client is still behind after the backend caught up', async () => {
-    checkClientMock.mockResolvedValue(status({ behind: 6, updateAvailable: true }))
+  it('warns when cached client status is behind after the backend caught up without probing client bridge', async () => {
+    $updateStatus.set(status({ behind: 6, updateAvailable: true }))
 
     await applyBackendUpdate()
 
+    expect(checkClientMock).not.toHaveBeenCalled()
     await vi.waitFor(() => {
       const ids = notifySpy.mock.calls.map(call => (call[0] as { id?: string }).id)
       expect(ids).toContain('client-update-after-backend')
@@ -1668,41 +1666,33 @@ describe('startUpdatePoller', () => {
     vi.useRealTimers()
   })
 
-  it('calls checkUpdates() on startup so the version pill populates immediately', async () => {
+  it('does not call client updates bridge on startup', async () => {
     startUpdatePoller()
 
-    // checkUpdates() is async — flush microtasks without advancing the daily interval.
     await vi.advanceTimersByTimeAsync(0)
 
-    expect(checkMock).toHaveBeenCalled()
-    expect($updateStatus.get()?.behind).toBe(5)
+    expect(checkMock).not.toHaveBeenCalled()
+    expect($updateStatus.get()).toBeNull()
   })
 
-  it('polls once per day and never forces past the caches', async () => {
+  it('never polls client updates on the daily interval', async () => {
     startUpdatePoller()
     await vi.advanceTimersByTimeAsync(0)
-    expect(checkMock).toHaveBeenCalledWith({ force: false })
-    checkMock.mockClear()
-
-    await vi.advanceTimersByTimeAsync(BACKGROUND_UPDATE_CHECK_MS - 1)
     expect(checkMock).not.toHaveBeenCalled()
 
-    await vi.advanceTimersByTimeAsync(1)
-    expect(checkMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(BACKGROUND_UPDATE_CHECK_MS)
+    expect(checkMock).not.toHaveBeenCalled()
   })
 
-  it('passes an explicit manual check through to the main process', async (): Promise<void> => {
+  it('skips client updates bridge even on an explicit manual check', async (): Promise<void> => {
     await checkUpdates({ force: true })
-    expect(checkMock).toHaveBeenCalledWith({ force: true })
+    expect(checkMock).not.toHaveBeenCalled()
   })
 
-  it('window focus only re-checks once the daily cadence has elapsed', async () => {
+  it('never checks client updates on window focus', async () => {
     startUpdatePoller()
     await vi.advanceTimersByTimeAsync(0)
-    checkMock.mockClear()
 
-    // Invoke the registered focus handler directly (the mock window doesn't
-    // propagate DOM events, so call the stored listener).
     listeners['focus']?.()
     await vi.advanceTimersByTimeAsync(0)
     expect(checkMock).not.toHaveBeenCalled()
@@ -1710,7 +1700,7 @@ describe('startUpdatePoller', () => {
     vi.setSystemTime(Date.now() + BACKGROUND_UPDATE_CHECK_MS)
     listeners['focus']?.()
     await vi.advanceTimersByTimeAsync(0)
-    expect(checkMock).toHaveBeenCalledTimes(1)
+    expect(checkMock).not.toHaveBeenCalled()
   })
 
   it('re-checks backend updates when switching directly between two remote profiles', async () => {
@@ -1899,36 +1889,22 @@ describe('discontinued retirement notice', () => {
     Object.defineProperty(window, 'hermesDesktop', { configurable: true, value: undefined, writable: true })
   })
 
-  it('checkUpdates surfaces the discontinued warning and never offers an apply', async () => {
+  it('checkUpdates skips the client bridge and a retired status still blocks applyUpdates', async () => {
     await checkUpdates({ force: true })
+    expect(checkMock).not.toHaveBeenCalled()
+    expect(notifySpy).not.toHaveBeenCalled()
 
-    expect(notifySpy).toHaveBeenCalledTimes(1)
-    expect(notifySpy.mock.calls[0]?.[0]).toMatchObject({ kind: 'warning', id: 'desktop-build-discontinued' })
-    // The ordinary update toast must stay silent: nothing can be downloaded.
-    expect(notifySpy.mock.calls[0]?.[0]).not.toMatchObject({ icon: 'gift' })
-
-    // The generic update entry point refuses instead of dispatching an apply.
+    $updateStatus.set(discontinuedStatus())
     const result = await applyUpdates()
     expect(result).toMatchObject({ ok: false, error: 'retirement-blocked' })
     expect(applyMock).not.toHaveBeenCalled()
   })
 
-  it('dismissal persists per channel revision: a re-check stays quiet, a new retirement re-notifies', async () => {
+  it('stays quiet across repeated checkUpdates calls when client checks are disabled', async () => {
     await checkUpdates({ force: true })
-    ;(notifySpy.mock.calls[0]?.[0] as { onDismiss: () => void } | undefined)?.onDismiss()
-    notifySpy.mockClear()
-
-    // Plain re-check of the same retired revision: no nag.
     await checkUpdates({ force: true })
+    expect(checkMock).not.toHaveBeenCalled()
     expect(notifySpy).not.toHaveBeenCalled()
-
-    // The publisher pins a new destination version → the notice returns.
-    checkMock.mockImplementation(async () => ({
-      ...discontinuedStatus(),
-      retirement: { state: 'discontinued', destination: 'stable', version: '1.3.0' }
-    }))
-    await checkUpdates({ force: true })
-    expect(notifySpy).toHaveBeenCalledTimes(1)
   })
 
   it('a retirement that is not discontinued never raises the notice', async () => {
