@@ -47,13 +47,14 @@ export function useBandHiddenTools(): ReadonlySet<BandToolId> {
   // compact page (no rail) the rail as one; a medium page keeps its rail and needs none. A wide
   // band carries it only where the reveal surface is the band.
   const hidden: Record<BandToolId, boolean> = {
-    'agent-settings': !portal || workspacePage,
-    'flip-panes': portalCompact,
+    // RA 21 Dec: no flip, right-sidebar or agent-settings buttons in the band.
+    'agent-settings': true,
+    'flip-panes': true,
     'history-back': noHistory,
     'history-forward': noHistory,
     hud: !canUseHud(),
     layout: portalCompact,
-    'right-sidebar': false,
+    'right-sidebar': true,
     settings: portal,
     sidebar: portal && (narrow ? workspacePage && !compact : reveal !== 'band')
   }

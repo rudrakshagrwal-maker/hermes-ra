@@ -2,21 +2,16 @@ import './gateway-connecting-overlay.css'
 
 import type { ConnectionState } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useIsCloudPrimary } from '@/app/gateway/hooks/cloud-primary'
-import wingUrl from '@/assets/wing-engraved.png'
 import { Button } from '@/components/ui/button'
+import { DecodeText } from '@/components/ui/decode-text'
 import { prefersReducedMotion } from '@/hooks/use-media-query'
 import { useI18n } from '@/i18n'
 import { bootLoadingHeadline } from '@/lib/boot-copy'
 import { wakingMessage } from '@/lib/cloud-waking'
 import { cn } from '@/lib/utils'
-import type { MountedWingBreeze } from '@/lib/wing-breeze/dom'
-import downstrokeBursts from '@/lib/wing-breeze/downstroke-bursts.json'
-import type { DeepPartial, WingBreezeSettings } from '@/lib/wing-breeze/engine'
-import { useWingInk } from '@/lib/wing-breeze/portal-ink'
-import { WingBreeze } from '@/lib/wing-breeze/wing-breeze'
 import { $desktopBoot, type DesktopBootState } from '@/store/boot'
 import { $gatewaySwitching } from '@/store/gateway-switch'
 import { $notifications } from '@/store/notifications'
@@ -27,44 +22,31 @@ import { $decideExit as $guideDecideExit } from '@/store/setup-guide'
 import { $setupGuideOnboarding } from '@/store/shell-policy'
 import { isMainWindow } from '@/store/windows'
 
-// The wing the loading screen is drawn with (HADESK-464): the shipped `downstroke-bursts` preset —
-// JSON, so its union-typed settings arrive as plain strings — re-tinted to the Portal's brand ink,
-// on a transparent background, in the loading screen's own frame.
-const WING = downstrokeBursts as DeepPartial<WingBreezeSettings>
-const WING_DISSOLVE = WING.dissolve?.strengthPct ?? 0
-const WING_SETTINGS: DeepPartial<WingBreezeSettings> = {
-  ...WING,
-  background: null,
-  wing: { ...WING.wing, dotSize: 1, widthPct: 42, offsetXPct: 3, offsetYPct: 4 }
-}
+// Decode mechanics live in the shared <DecodeText> primitive
+// (components/ui/decode-text.tsx). "CONN" stays legible via prefix={4}.
+const TEXT = 'CONNECTING'
 
-// Exit choreography (ms): the wing dissolves to nothing while the copy fades, then the screen.
-const DISSOLVE_OUT_MS = 1000
-const DISSOLVE_DONE_MS = DISSOLVE_OUT_MS + 50
-const OVERLAY_OUT_MS = 450
+// Exit choreography (ms): text fades down + out, hold, then the overlay fades.
+const TEXT_OUT_MS = 360
+const POST_TEXT_HOLD_MS = 300
+const OVERLAY_OUT_MS = 520
 // Preview-only: how long to "connect" for, and the pause before replaying.
 const PREVIEW_CONNECT_MS = 2600
 const PREVIEW_REPLAY_MS = 1100
 
-type Phase = 'live' | 'art-out' | 'overlay-out' | 'gone'
-/** Dev affordance: `?connecting=1` loops the exit; `?connecting=still` holds the wing for a look. */
-type Preview = 'loop' | 'still'
+type Phase = 'live' | 'text-out' | 'overlay-out' | 'gone'
 
-// Dev affordance: a warm Cmd+R reconnects almost instantly, so the screen would only flash. Load with
-// `?connecting=1` to force a looping preview, or `?connecting=still` to keep it up and inspect it.
-function forcedPreview(): Preview | null {
+// Dev affordance: a warm Cmd+R reconnects almost instantly, so the overlay
+// only flashes. Load with `?connecting=1` to force a looping preview.
+function forcedPreview(): boolean {
   if (!import.meta.env.DEV || typeof window === 'undefined') {
-    return null
+    return false
   }
 
   try {
-    const value = new URLSearchParams(window.location.search).get('connecting')
-    if (value === '1') {return 'loop'}
-    if (value === 'still') {return 'still'}
-
-    return null
+    return new URLSearchParams(window.location.search).get('connecting') === '1'
   } catch {
-    return null
+    return false
   }
 }
 
@@ -72,7 +54,7 @@ function forcedPreview(): Preview | null {
 // healthy boot, flaky networks / sleep-wake can drop the socket and flip the
 // gateway state back to closed/error while the app reconnects. Do not cover
 // the chat then — users should still be able to type drafts, open settings,
-// and recover instead of staring at a modal loading screen.
+// and recover instead of staring at a modal CONNECTING screen.
 function isInitialConnect(
   boot: DesktopBootState,
   gatewaySwitching: boolean,
@@ -85,11 +67,9 @@ function isInitialConnect(
 }
 
 interface ConnectingOverlayViewProps {
-  headline: string
+  decoding: boolean
   onExit: (() => void) | null
-  onWingReady: (api: MountedWingBreeze) => void
   phase: Phase
-  subtitle: string
 }
 
 /** The first-run start outlasted the boot budget: it keeps waiting, and the person may go on without setup. */
@@ -107,18 +87,16 @@ function SlowSetupStart({ onExit }: { onExit: () => void }) {
   )
 }
 
-function ConnectingOverlayView({ headline, onExit, onWingReady, phase, subtitle }: ConnectingOverlayViewProps) {
-  // Any phase past `live` is leaving: the copy fades out while the wing dissolves under it.
+function ConnectingOverlayView({ decoding, onExit, phase }: ConnectingOverlayViewProps) {
+  const { t } = useI18n()
   const leaving = phase !== 'live'
   const overlayHidden = phase === 'overlay-out' || phase === 'gone'
   const waking = wakingMessage(useStore($notifications))
-  const headlineRef = useRef<HTMLHeadingElement | null>(null)
-  const ink = useWingInk(headlineRef)
-  const settings = useMemo(() => ({ ...WING_SETTINGS, ink }), [ink])
+
   return (
     <div
       className={cn(
-        'fixed inset-0 z-(--z-connecting) grid place-items-center bg-(--ui-chat-surface-background) transition-opacity duration-[450ms] ease-out',
+        'fixed inset-0 z-(--z-connecting) grid place-items-center bg-(--ui-chat-surface-background) transition-opacity duration-500 ease-out',
         overlayHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
       )}
       // Masks the whole app while booting — must stay filled under window
@@ -130,20 +108,28 @@ function ConnectingOverlayView({ headline, onExit, onWingReady, phase, subtitle 
         <SlowSetupStart onExit={onExit} />
       ) : (
         <div className="portal-connecting-stack">
-          <div className="portal-connecting-wing">
-            <WingBreeze className="portal-connecting-canvas" onReady={onWingReady} settings={settings} src={wingUrl} />
+          <div className="sr-only" role="status">
+            <span>{bootLoadingHeadline(t)}</span>
+            <span>{t.boot.loadingSubtitle}</span>
           </div>
-          <div
-            className={cn(
-              'portal-connecting-copy transition duration-300 ease-out',
-              leaving ? 'translate-y-1 opacity-0' : 'translate-y-0 opacity-100'
-            )}
-            role="status"
-          >
-            <h1 className="portal-connecting-headline" ref={headlineRef}>{headline}</h1>
-            <p className="portal-connecting-subtitle">{subtitle}</p>
-            {waking && <p className="text-xs text-muted-foreground">{waking}</p>}
+          <div aria-hidden="true">
+            <DecodeText
+              active={decoding}
+              className={cn(
+                'pl-[0.4em] text-(--theme-primary) transition duration-300 ease-out',
+                leaving ? 'translate-y-2 opacity-0 saturate-0' : 'translate-y-0 opacity-100 saturate-100'
+              )}
+              cursor
+              loop
+              prefix={4}
+              text={TEXT}
+            />
           </div>
+          {waking && (
+            <div className="text-xs text-muted-foreground" role="status">
+              {waking}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -157,7 +143,7 @@ function ConnectingOverlayView({ headline, onExit, onWingReady, phase, subtitle 
  * stays up until its chat is open, offering a way out when the start is slow. A rerun from Settings
  * brings that screen back after boot.
  */
-function useOnboardingHold(preview: Preview | null) {
+function useOnboardingHold(previewing: boolean) {
   const setupGuide = useStore($setupGuideOnboarding)
   const onboardingDecided = useStore($onboardingDecided)
   const introView = useStore($introView)
@@ -165,7 +151,7 @@ function useOnboardingHold(preview: Preview | null) {
   const decideExit = useStore($decideExit)
   const guideDecideExit = useStore($guideDecideExit)
 
-  const watching = !preview && isMainWindow()
+  const watching = !previewing && isMainWindow()
   const introStarting = watching && !setupGuide && introView === 'starting'
   const deciding = watching && !onboardingDecided
 
@@ -180,13 +166,13 @@ export function GatewayConnectingOverlay() {
   const gatewayState = useStore($gatewayState)
   const boot = useStore($desktopBoot)
   const gatewaySwitching = useStore($gatewaySwitching)
-  const [preview] = useState(forcedPreview)
-  const { holds: onboardingHolds, introStarting, onExit } = useOnboardingHold(preview)
+  const [previewing] = useState(forcedPreview)
+  const { holds: onboardingHolds, introStarting, onExit } = useOnboardingHold(previewing)
   const reduce = prefersReducedMotion()
-  const { t } = useI18n()
-  const wingApi = useRef<MountedWingBreeze | null>(null)
-  // Under reduced motion the exit is skipped outright — no dissolve, no fade — so the screen unmounts
-  // the instant the gateway opens. E2E screenshots rely on that to avoid catching it mid-fade.
+  // Under reduced motion, skip the multi-phase exit choreography (text-out →
+  // hold → overlay fade) and jump straight to gone so the overlay unmounts
+  // the instant the gateway opens. E2E screenshots rely on this to avoid
+  // catching the overlay mid-fade.
   const [phase, setPhase] = useState<Phase>('live')
   // Once cold boot has completed once, never resurrect the fullscreen overlay
   // — soft gateway switches keep the shell and reskeleton the sidebar instead.
@@ -208,7 +194,7 @@ export function GatewayConnectingOverlay() {
   const shownRef = useRef(false)
 
   // Run onboarding again (Settings) brings the starting screen back over an app that already booted.
-  if (preview || connecting || introStarting) {
+  if (previewing || connecting || introStarting) {
     shownRef.current = true
   }
 
@@ -218,15 +204,14 @@ export function GatewayConnectingOverlay() {
     }
   }, [introStarting, phase])
 
-  // Kick off the exit when connected: a real connect (or a booted window whose primary waits on the
-  // user), or a faked timer in preview. `?connecting=still` never leaves.
+  // Kick off the exit when connected: real connect, or a faked timer in preview.
   useEffect(() => {
-    if (phase !== 'live' || preview === 'still') {
+    if (phase !== 'live') {
       return
     }
 
-    if (preview) {
-      const id = window.setTimeout(() => setPhase('art-out'), PREVIEW_CONNECT_MS)
+    if (previewing) {
+      const id = window.setTimeout(() => setPhase('text-out'), PREVIEW_CONNECT_MS)
 
       return () => window.clearTimeout(id)
     }
@@ -238,83 +223,52 @@ export function GatewayConnectingOverlay() {
     const ready = gatewayState === 'open' || bootDone || cloudPrimary
 
     if (ready && shownRef.current && !onboardingHolds) {
-      setPhase(reduce ? 'gone' : 'art-out')
+      // Under reduced motion, skip the multi-phase exit choreography
+      // (text-out → hold → overlay fade) and jump straight to gone so the
+      // overlay unmounts the instant the gateway opens. E2E screenshots
+      // rely on this to avoid catching the overlay mid-fade.
+      setPhase(reduce ? 'gone' : 'text-out')
     }
-  }, [phase, preview, gatewayState, bootDone, cloudPrimary, onboardingHolds, reduce])
+  }, [phase, previewing, gatewayState, bootDone, cloudPrimary, onboardingHolds, reduce])
 
-  // The dissolve: the wing sheds its last feathers while the copy fades, then the screen itself goes.
-  // The phase advances on the clock rather than on the animation, so a canvas that never mounted
-  // (jsdom, a blocked canvas) and a background tab both finish the exit on time.
+  // Advance the exit choreography: text-out -> overlay-out -> gone.
   useEffect(() => {
-    if (phase !== 'art-out') {
-      return
+    if (phase === 'text-out') {
+      const id = window.setTimeout(() => setPhase('overlay-out'), TEXT_OUT_MS + POST_TEXT_HOLD_MS)
+
+      return () => window.clearTimeout(id)
     }
 
-    const api = wingApi.current
-    let raf = 0
-
-    if (api) {
-      const startedAt = performance.now()
-      const step = (now: number) => {
-        const k = Math.min(1, (now - startedAt) / DISSOLVE_OUT_MS)
-        const eased = k * k * (3 - 2 * k)
-        api.update({ dissolve: { strengthPct: WING_DISSOLVE + (100 - WING_DISSOLVE) * eased } })
-        if (k < 1) {raf = requestAnimationFrame(step)}
-      }
-
-      raf = requestAnimationFrame(step)
-    }
-
-    const id = window.setTimeout(() => setPhase('overlay-out'), DISSOLVE_DONE_MS)
-
-    return () => {
-      cancelAnimationFrame(raf)
-      window.clearTimeout(id)
-    }
-  }, [phase])
-
-  useEffect(() => {
     if (phase === 'overlay-out') {
       const id = window.setTimeout(() => setPhase('gone'), OVERLAY_OUT_MS)
 
       return () => window.clearTimeout(id)
     }
 
-    // Preview replays so we can keep watching the transition, from a whole wing again.
-    if (phase === 'gone' && preview === 'loop') {
-      const id = window.setTimeout(() => {
-        wingApi.current?.update({ dissolve: { strengthPct: WING_DISSOLVE } })
-        setPhase('live')
-      }, PREVIEW_REPLAY_MS)
+    // Preview replays so we can keep watching the transition.
+    if (phase === 'gone' && previewing) {
+      const id = window.setTimeout(() => setPhase('live'), PREVIEW_REPLAY_MS)
 
       return () => window.clearTimeout(id)
     }
-  }, [phase, preview])
+  }, [phase, previewing])
 
   // Boot failed — BootFailureOverlay owns the screen; don't linger behind it.
-  if (boot.error && !preview) {
+  if (boot.error && !previewing) {
     return null
   }
 
   // Real connect: once the fade finishes, get out of the way for good.
-  if (phase === 'gone' && !preview) {
+  if (phase === 'gone' && !previewing) {
     return null
   }
 
   // Never showed (e.g. gateway already up on a warm reload) — stay out.
-  if (!preview && !connecting && !shownRef.current) {
+  if (!previewing && !connecting && !shownRef.current) {
     return null
   }
 
   return (
-    <ConnectingOverlayView
-      headline={bootLoadingHeadline(t)}
-      onExit={onExit}
-      onWingReady={api => {
-        wingApi.current = api
-      }}
-      phase={phase}
-      subtitle={t.boot.loadingSubtitle}
-    />
+    <ConnectingOverlayView decoding={phase === 'live' && (previewing || connecting)} onExit={onExit} phase={phase} />
   )
 }
