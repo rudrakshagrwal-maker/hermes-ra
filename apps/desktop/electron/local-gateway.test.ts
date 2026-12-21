@@ -286,6 +286,19 @@ test('a voice socket dialed on its own /api/ws reservation drops Origin; other p
   expect(dial('/api/pty')).toBeNull()
 })
 
+test('a slow ticket leaves the open gateway in place for the next dial', async () => {
+  const { redialLocalGateway } = await import('./local-gateway')
+  const ensure = vi.fn(async () => 'owner')
+  const forget = vi.fn()
+  const timeout = new Error('Gateway ticket request timed out')
+  const use = vi.fn().mockRejectedValueOnce(timeout).mockResolvedValue('fresh ticket')
+
+  await expect(redialLocalGateway({ ensure, forget, use })).rejects.toBe(timeout)
+  expect(ensure).toHaveBeenCalledOnce()
+  expect(forget).not.toHaveBeenCalled()
+  await expect(redialLocalGateway({ ensure, forget, use })).resolves.toBe('fresh ticket')
+})
+
 test('a dial against a replaced local gateway forgets the cached endpoint once and re-ensures', async () => {
   const { redialLocalGateway } = await import('./local-gateway')
   const endpoints = [{ instance_id: 'dead' }, { instance_id: 'alive' }]

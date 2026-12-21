@@ -282,9 +282,14 @@ export async function ensureLocalGateway(
 // or left by an earlier owner, and a profile home moved since caching, may recover.
 // Unsafe path permissions or types require repair, not another ensure of the same home.
 const STALE_CONTROL_ERRORS = new Set(['Invalid gateway ticket response', 'Invalid gateway control pointer', 'Noncanonical gateway profile'])
+export const GATEWAY_TICKET_TIMEOUT = 'Gateway ticket request timed out'
 
 export function isStaleLocalGatewayError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? '')
+
+  // A busy owner can miss a ticket deadline. Keep its descriptor so a background
+  // poll cannot force every chat through a new gateway ensure during a turn.
+  if (message === GATEWAY_TICKET_TIMEOUT) {return false}
 
   return message.startsWith('Gateway ticket') || STALE_CONTROL_ERRORS.has(message)
 }
@@ -772,7 +777,10 @@ export async function mintLocalGatewayTicket(endpoint: GatewayEndpoint, purpose:
   return new Promise((resolve, reject) => {
     const socket = net.createConnection(socketPath)
     let buffer = ''
-    const deadline = setTimeout(() => socket.destroy(new Error('Gateway ticket deadline')), 5000)
+    const deadline = setTimeout(() => {
+      reject(new Error(GATEWAY_TICKET_TIMEOUT))
+      socket.destroy()
+    }, 5000)
     socket.on('error', () => reject(new Error('Gateway ticket bootstrap failed')))
     socket.on('close', () => { clearTimeout(deadline); reject(new Error('Gateway ticket connection closed')) })
     socket.on('connect', () => socket.write(JSON.stringify({ protocol: 1, id: 1, verb: 'session-ticket', params: { profile_id: home, instance_id: endpoint.instance_id, purpose, ...ticketScope(purpose) } }) + '\n'))

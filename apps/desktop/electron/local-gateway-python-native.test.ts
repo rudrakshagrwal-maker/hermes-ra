@@ -7,6 +7,7 @@ import path from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
+import { isStaleLocalGatewayError } from './local-gateway'
 import { closeGatewayTicketBridges, createGatewayTicketResolver } from './local-gateway-python'
 
 const observed = vi.hoisted(() => ({ helpers: 0 }))
@@ -27,13 +28,15 @@ test.skipIf(process.platform !== 'win32')('native pipe tickets reuse one helper 
   const env = { ...process.env, PYTHONPATH: root, HERMES_HOME: home, PYTHONUTF8: '1' }
 
   const code = `
-import json, sys
+import json, sys, time
 from pathlib import Path
 from gateway.runtime_bootstrap_windows import NativeControlServer
 counter = 0
 def handle(raw, subject):
     global counter
     request = json.loads(raw)
+    if request['params']['instance_id'] == 'slow':
+        time.sleep(6)  # Outlast the native client's five-second pipe deadline.
     if request['params']['instance_id'] == 'refused':
         return json.dumps({'protocol':1, 'id':1, 'ok':False}).encode() + b'\\n'
     counter += 1
@@ -69,6 +72,9 @@ finally:
     expect(resolveBackend).toHaveBeenCalledOnce()
     await expect(mint({ ...endpoint, instance_id: 'stale' }, 'interactive')).rejects.toThrow('Gateway ticket')
     await expect(mint({ ...endpoint, instance_id: 'refused' }, 'interactive')).rejects.toMatchObject({ reason: 'invalid_control_response' })
+    const slow = await mint({ ...endpoint, instance_id: 'slow' }, 'native-http').catch(error => error)
+    expect(slow).toMatchObject({ message: 'Gateway ticket request timed out' })
+    expect(isStaleLocalGatewayError(slow)).toBe(false)
     await expect(mint(endpoint, 'interactive')).resolves.toMatch(/^grant-/)
     expect(observed.helpers - before).toBe(1)
     closeGatewayTicketBridges()

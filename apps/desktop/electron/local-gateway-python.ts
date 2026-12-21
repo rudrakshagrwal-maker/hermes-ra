@@ -2,7 +2,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { statSync } from 'node:fs'
 import path from 'node:path'
 
-import type { GatewayTicketPurpose } from './local-gateway'
+import { GATEWAY_TICKET_TIMEOUT, type GatewayTicketPurpose } from './local-gateway'
 import { hiddenWindowsChildOptions, windowsShellCommand } from './windows-child-options'
 
 interface TicketEndpoint {
@@ -45,6 +45,8 @@ while True:
         reply = {'id': request['id'], 'ticket': ticket}
     except DiscoveryError as exc:
         reply = {'id': request['id'], 'error': exc.reason}
+    except TimeoutError:
+        reply = {'id': request['id'], 'error': 'ticket_timeout'}
     except Exception:
         reply = {'id': request['id'], 'error': 'ticket_failed'}
     print(json.dumps(reply), flush=True)
@@ -104,7 +106,7 @@ class TicketBridge {
       if (!this.pending.delete(id)) { return }
 
       this.withdrawn.add(id)
-      reject(new Error('Gateway ticket request timed out'))
+      reject(new Error(GATEWAY_TICKET_TIMEOUT))
     }, 10_000)
 
     this.pending.set(id, { resolve, reject, timer })
@@ -145,6 +147,7 @@ class TicketBridge {
         clearTimeout(waiter.timer)
 
         if (typeof reply.ticket === 'string' && reply.ticket) { waiter.resolve(reply.ticket) }
+        else if (reply.error === 'ticket_timeout') { waiter.reject(new Error(GATEWAY_TICKET_TIMEOUT)) }
         else { waiter.reject(Object.assign(new Error('Gateway ticket bootstrap failed'),
           typeof reply.error === 'string' ? { reason: reply.error } : {})) }
       } catch { this.dispose();
